@@ -1,12 +1,12 @@
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-$AppName = "NoxLab Downloader"
+$AppName = "NoxLab Downloader Preview"
 $VenvDir = Join-Path $ProjectRoot ".venv"
 $Requirements = Join-Path $ProjectRoot "requirements.txt"
 $GuiLauncher = Join-Path $ProjectRoot "NOXLAB_DOWNLOADER.pyw"
 $CmdLauncher = Join-Path $ProjectRoot "noxdl.bat"
-$IconPath = Join-Path $ProjectRoot "assets\noxlab_downloader_v3.ico"
+$IconPath = Join-Path $ProjectRoot "assets\downloader-preview.ico"
 $FfmpegDir = Join-Path $ProjectRoot "tools\ffmpeg"
 $FfmpegBin = Join-Path $FfmpegDir "bin"
 $FfmpegUrl = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"

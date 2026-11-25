@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import copy
 import ctypes
+import json
 import os
 from pathlib import Path
 import subprocess
 import threading
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox
 
 import downloader
+from desktop_view import CORAL, MINT, DesktopView
 
 
-APP_TITLE = "NoxLab Downloader"
-APP_USER_MODEL_ID = "NoxLab.Downloader.App"
+APP_TITLE = "NoxLab Downloader Preview"
+APP_USER_MODEL_ID = "NoxLab.Downloader.Preview"
 ASCII_TITLE = r"""
  _   _  _____ __   __ _       ___   ______        ____                      _                 _
 | \ | |/  _  \\ \ / /| |     / _ \  | ___ \      |  _ \  _____      ___ __ | | ___   __ _  __| | ___ _ __
@@ -26,19 +28,22 @@ ASCII_TITLE = r"""
 """.strip("\n")
 
 
-class DownloaderApp(tk.Tk):
+class DownloaderApp(DesktopView, tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(APP_TITLE)
-        self.geometry("1180x760")
-        self.minsize(980, 660)
-        self.configure(bg="#121212")
+        w, h = (
+            min(900, self.winfo_screenwidth() - 32),
+            min(580, self.winfo_screenheight() - 80),
+        )
+        self.geometry(f"{w}x{h}")
+        self.minsize(min(595, w), min(460, h))
         self.process: subprocess.Popen[str] | None = None
         self.busy = False
 
         self.asset_dir = Path(__file__).resolve().parent / "assets"
-        self.icon_png = self.asset_dir / "noxlab_downloader_icon.png"
-        self.icon_ico = self.asset_dir / "noxlab_downloader_window.ico"
+        self.icon_png = self.asset_dir / "downloader-preview.png"
+        self.icon_ico = self.asset_dir / "downloader-preview.ico"
         self._window_icon: tk.PhotoImage | None = None
         self._native_icon_handles: list[int] = []
         self._apply_window_icon()
@@ -84,8 +89,12 @@ class DownloaderApp(tk.Tk):
             wm_seticon = 0x0080
             icon_small = 0
             icon_big = 1
-            small = user32.LoadImageW(None, str(self.icon_ico), image_icon, 16, 16, load_from_file)
-            big = user32.LoadImageW(None, str(self.icon_ico), image_icon, 32, 32, load_from_file)
+            small = user32.LoadImageW(
+                None, str(self.icon_ico), image_icon, 16, 16, load_from_file
+            )
+            big = user32.LoadImageW(
+                None, str(self.icon_ico), image_icon, 32, 32, load_from_file
+            )
             if small:
                 user32.SendMessageW(hwnd, wm_seticon, icon_small, small)
                 self._native_icon_handles.append(small)
@@ -101,25 +110,26 @@ class DownloaderApp(tk.Tk):
         except Exception:
             pass
 
-    def _apply_dark_title_bar(self) -> None:
+    def _apply_dark_title_bar(self, window=None) -> None:
         if os.name != "nt":
             return
         try:
-            hwnd = int(self.winfo_id())
+            hwnd = ctypes.c_void_p((window or self).winfo_id())
             user32 = ctypes.windll.user32
             dwmapi = ctypes.windll.dwmapi
             user32.GetParent.restype = ctypes.c_void_p
-            handles = [hwnd]
+            handles = [hwnd.value]
             parent = user32.GetParent(hwnd)
             if parent:
                 handles.append(parent)
 
             dark_enabled = ctypes.c_int(1)
-            caption_color = ctypes.c_int(0x202020)
+            caption_color = ctypes.c_int(0x141110)
             text_color = ctypes.c_int(0xD0D0D0)
             border_color = ctypes.c_int(0x3A3A3A)
 
             for handle in dict.fromkeys(handles):
+                handle = ctypes.c_void_p(handle)
                 for attribute in (20, 19):
                     dwmapi.DwmSetWindowAttribute(
                         handle,
@@ -127,167 +137,16 @@ class DownloaderApp(tk.Tk):
                         ctypes.byref(dark_enabled),
                         ctypes.sizeof(dark_enabled),
                     )
-                for attribute, value in ((35, caption_color), (36, text_color), (34, border_color)):
-                    dwmapi.DwmSetWindowAttribute(handle, attribute, ctypes.byref(value), ctypes.sizeof(value))
+                for attribute, value in (
+                    (35, caption_color),
+                    (36, text_color),
+                    (34, border_color),
+                ):
+                    dwmapi.DwmSetWindowAttribute(
+                        handle, attribute, ctypes.byref(value), ctypes.sizeof(value)
+                    )
         except Exception:
             pass
-
-    def _build_style(self) -> None:
-        style = ttk.Style(self)
-        try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
-        self.option_add("*TCombobox*Listbox.background", "#101010")
-        self.option_add("*TCombobox*Listbox.foreground", "#ffffff")
-        self.option_add("*TCombobox*Listbox.selectBackground", "#353535")
-        self.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
-        style.configure("Root.TFrame", background="#121212")
-        style.configure("Panel.TFrame", background="#1d1d1d", borderwidth=1, relief="solid")
-        style.configure("TLabel", background="#121212", foreground="#e7e7e7")
-        style.configure("Panel.TLabel", background="#1d1d1d", foreground="#e7e7e7")
-        style.configure("PanelMuted.TLabel", background="#1d1d1d", foreground="#9b9b9b")
-        style.configure("Muted.TLabel", background="#121212", foreground="#9b9b9b")
-        style.configure("Accent.TLabel", background="#121212", foreground="#ff4b4b")
-        style.configure("TButton", padding=(12, 7), background="#2b2b2b", foreground="#f2f2f2")
-        style.map("TButton", background=[("active", "#3a3a3a")])
-        style.configure("Danger.TButton", padding=(12, 7), background="#772727", foreground="#ffffff")
-        style.map("Danger.TButton", background=[("active", "#9b3030")])
-        style.configure("TCheckbutton", background="#1d1d1d", foreground="#e7e7e7")
-        style.map(
-            "TCheckbutton",
-            background=[("active", "#1d1d1d"), ("focus", "#1d1d1d")],
-            foreground=[("active", "#e7e7e7"), ("focus", "#e7e7e7")],
-        )
-        style.configure(
-            "Dark.TCombobox",
-            fieldbackground="#101010",
-            background="#2b2b2b",
-            foreground="#ffffff",
-            arrowcolor="#ffffff",
-            bordercolor="#4a4a4a",
-            lightcolor="#4a4a4a",
-            darkcolor="#4a4a4a",
-            selectbackground="#353535",
-            selectforeground="#ffffff",
-        )
-        style.map(
-            "Dark.TCombobox",
-            fieldbackground=[("readonly", "#101010"), ("active", "#101010"), ("focus", "#101010")],
-            foreground=[("readonly", "#ffffff"), ("active", "#ffffff"), ("focus", "#ffffff")],
-            background=[("readonly", "#2b2b2b"), ("active", "#3a3a3a")],
-            selectbackground=[("readonly", "#353535")],
-            selectforeground=[("readonly", "#ffffff")],
-        )
-        style.configure(
-            "Dark.TEntry",
-            fieldbackground="#101010",
-            foreground="#ffffff",
-            insertcolor="#ffffff",
-            bordercolor="#4a4a4a",
-            lightcolor="#4a4a4a",
-            darkcolor="#4a4a4a",
-        )
-        style.map("Dark.TEntry", fieldbackground=[("focus", "#101010")], foreground=[("focus", "#ffffff")])
-
-    def _build_ui(self) -> None:
-        root = ttk.Frame(self, style="Root.TFrame", padding=16)
-        root.pack(fill="both", expand=True)
-
-        header = ttk.Frame(root, style="Root.TFrame")
-        header.pack(fill="x")
-        title = tk.Label(
-            header,
-            text=ASCII_TITLE,
-            bg="#121212",
-            fg="#ff3535",
-            justify="left",
-            font=("Consolas", 10, "bold"),
-        )
-        title.pack(anchor="w")
-        ttk.Label(header, text="[ NoxLab ]  Discord: noxian_  |  GitHub: noxian0", style="Muted.TLabel").pack(anchor="w", pady=(4, 0))
-        ttk.Label(header, text="Download video or audio from supported links.", style="Muted.TLabel").pack(anchor="w", pady=(0, 12))
-
-        form = ttk.Frame(root, style="Panel.TFrame", padding=14)
-        form.pack(fill="x", pady=(0, 12))
-        form.columnconfigure(1, weight=1)
-        form.columnconfigure(3, weight=1)
-
-        self.url_var = tk.StringVar()
-        self.mode_var = tk.StringVar(value="video")
-        self.resolution_var = tk.StringVar(value="1080")
-        self.format_var = tk.StringVar(value="mp4")
-        self.cookies_var = tk.StringVar(value="none")
-        self.proxy_var = tk.StringVar()
-        self.playlist_var = tk.BooleanVar(value=False)
-
-        ttk.Label(form, text="Link", style="Panel.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=6)
-        ttk.Entry(form, textvariable=self.url_var, style="Dark.TEntry").grid(row=0, column=1, columnspan=3, sticky="ew", pady=6)
-
-        ttk.Label(form, text="Mode", style="Panel.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=6)
-        self.mode_box = ttk.Combobox(form, textvariable=self.mode_var, values=("video", "audio", "mute"), state="readonly", width=14, style="Dark.TCombobox")
-        self.mode_box.grid(row=1, column=1, sticky="w", pady=6)
-        self.mode_box.bind("<<ComboboxSelected>>", lambda _event: self._update_format_choices())
-
-        ttk.Label(form, text="Resolution", style="Panel.TLabel").grid(row=1, column=2, sticky="w", padx=(20, 8), pady=6)
-        ttk.Combobox(form, textvariable=self.resolution_var, values=downloader.RESOLUTIONS, state="readonly", width=14, style="Dark.TCombobox").grid(row=1, column=3, sticky="w", pady=6)
-
-        ttk.Label(form, text="Format", style="Panel.TLabel").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=6)
-        self.format_box = ttk.Combobox(form, textvariable=self.format_var, state="readonly", width=14, style="Dark.TCombobox")
-        self.format_box.grid(row=2, column=1, sticky="w", pady=6)
-
-        ttk.Label(form, text="Cookies", style="Panel.TLabel").grid(row=2, column=2, sticky="w", padx=(20, 8), pady=6)
-        ttk.Combobox(form, textvariable=self.cookies_var, values=downloader.COOKIE_BROWSERS, state="readonly", width=14, style="Dark.TCombobox").grid(row=2, column=3, sticky="w", pady=6)
-
-        ttk.Label(form, text="Proxy", style="Panel.TLabel").grid(row=3, column=0, sticky="w", padx=(0, 8), pady=6)
-        ttk.Entry(form, textvariable=self.proxy_var, style="Dark.TEntry").grid(row=3, column=1, columnspan=2, sticky="ew", pady=6)
-        ttk.Checkbutton(form, text="Download playlist", variable=self.playlist_var).grid(row=3, column=3, sticky="w", pady=6)
-        proxy_help = ttk.Label(
-            form,
-            text="Optional. Use only if you have a proxy URL for region blocks, e.g. http://127.0.0.1:8080 or socks5://127.0.0.1:1080.",
-            style="PanelMuted.TLabel",
-        )
-        proxy_help.grid(row=4, column=1, columnspan=3, sticky="w", pady=(0, 6))
-
-        actions = ttk.Frame(root, style="Root.TFrame")
-        actions.pack(fill="x", pady=(0, 12))
-        self.download_button = ttk.Button(actions, text="Start Download", command=self.start_download)
-        self.download_button.pack(side="left")
-        self.update_button = ttk.Button(actions, text="Update Engine", command=self.update_engine)
-        self.update_button.pack(side="left", padx=(8, 0))
-        ttk.Button(actions, text="Open Downloads", command=self.open_downloads).pack(side="left", padx=(8, 0))
-        ttk.Button(actions, text="Clear Output", command=self.clear_output).pack(side="left", padx=(8, 0))
-        self.stop_button = ttk.Button(actions, text="Stop", style="Danger.TButton", command=self.stop_download, state="disabled")
-        self.stop_button.pack(side="right")
-
-        runtime_row = ttk.Frame(root, style="Root.TFrame")
-        runtime_row.pack(fill="x", pady=(0, 12))
-        self.node_button = ttk.Button(runtime_row, text="Install Node.js LTS", command=self.install_node)
-        self.node_button.pack(side="left")
-        self.node_status = tk.StringVar()
-        node_label = ttk.Label(runtime_row, textvariable=self.node_status, style="Muted.TLabel")
-        node_label.pack(side="left", fill="x", expand=True, padx=(12, 0))
-        node_label.bind("<Configure>", lambda event: node_label.configure(wraplength=max(1, event.width)))
-        self._refresh_node_status()
-
-        self.status_var = tk.StringVar(value="Ready.")
-        status_label = ttk.Label(root, textvariable=self.status_var, style="Accent.TLabel")
-        status_label.pack(fill="x", pady=(0, 8))
-        status_label.bind("<Configure>", lambda event: status_label.configure(wraplength=max(1, event.width)))
-
-        self.output = tk.Text(
-            root,
-            bg="#0d0d0d",
-            fg="#e8e8e8",
-            insertbackground="#ffffff",
-            relief="flat",
-            wrap="word",
-            font=("Consolas", 10),
-        )
-        self.output.pack(fill="both", expand=True)
-        self.output.tag_configure("ok", foreground="#5dff89")
-        self.output.tag_configure("error", foreground="#ff5d5d")
-        self.output.tag_configure("muted", foreground="#a8a8a8")
 
     def _update_format_choices(self) -> None:
         if self.mode_var.get() == "audio":
@@ -299,21 +158,34 @@ class DownloaderApp(tk.Tk):
         self.format_box.configure(values=values)
         if self.format_var.get() not in values:
             self.format_var.set(default)
+        self.resolution_box.configure(
+            state="disabled" if self.mode_var.get() == "audio" else "readonly"
+        )
+        self._summary()
 
     def _node_warning(self) -> None:
         if not downloader.detect_js_runtime("auto"):
-            self.log("Node.js LTS is recommended for YouTube. Use Install Node.js LTS if YouTube downloads fail.", "muted")
+            self.log(
+                "Node.js LTS is recommended for YouTube. Use Install Node.js LTS if YouTube downloads fail.",
+                "muted",
+            )
 
     def _refresh_node_status(self) -> None:
         installed = "Node.js detected. " if downloader.detect_js_runtime("node") else ""
-        self.node_status.set(installed + "Node.js LTS is recommended for YouTube downloads.")
+        self.node_status.set(
+            installed + "Node.js LTS is recommended for YouTube downloads."
+        )
 
     def log(self, text: str, tag: str | None = None) -> None:
+        self.output.configure(state="normal")
         self.output.insert("end", text + "\n", tag)
+        self.output.configure(state="disabled")
         self.output.see("end")
 
     def clear_output(self) -> None:
+        self.output.configure(state="normal")
         self.output.delete("1.0", "end")
+        self.output.configure(state="disabled")
 
     def open_downloads(self) -> None:
         folder = Path("downloads").resolve()
@@ -336,7 +208,9 @@ class DownloaderApp(tk.Tk):
         self.download_button.configure(state="disabled" if running else "normal")
         self.update_button.configure(state="disabled" if running else "normal")
         self.node_button.configure(state="disabled" if running else "normal")
-        self.stop_button.configure(state="normal" if running and cancellable else "disabled")
+        self.stop_button.configure(
+            state="normal" if running and cancellable else "disabled"
+        )
 
     def start_download(self) -> None:
         if self.busy:
@@ -355,6 +229,21 @@ class DownloaderApp(tk.Tk):
             messagebox.showerror(APP_TITLE, "Invalid download options.")
             return
 
+        self.begin_download(args)
+
+    def retry_download(self):
+        if self.last_request is not None and not self.busy:
+            self.begin_download(self.last_request)
+
+    def begin_download(self, args):
+        self.last_request = args
+        self.transfer_paths.clear()
+        self.cancelled = False
+        self.clear_metrics()
+        self.filename.set("Reading source link\u2026")
+        self.stage.set("Connecting")
+        self.state_label.configure(fg=MINT)
+        self.transfer_actions(self.stop_button)
         self._start_process_ui("Downloading...")
         thread = threading.Thread(target=self._run_download, args=(args,), daemon=True)
         thread.start()
@@ -362,14 +251,19 @@ class DownloaderApp(tk.Tk):
     def update_engine(self) -> None:
         if self.busy:
             return
+        self.cancelled = False
         self._start_process_ui("Updating yt-dlp and TikTok browser support...")
+        self.update_stop.pack(anchor="w", after=self.update_button, pady=(0, 8))
         thread = threading.Thread(target=self._run_update_engine, daemon=True)
         thread.start()
 
     def install_node(self) -> None:
         if self.busy:
             return
-        self._start_process_ui("Downloading Node.js LTS. Complete the installer window when it opens.", cancellable=False)
+        self._start_process_ui(
+            "Downloading Node.js LTS. Complete the installer window when it opens.",
+            cancellable=False,
+        )
         threading.Thread(target=self._run_install_node, daemon=True).start()
 
     def _run_install_node(self) -> None:
@@ -386,31 +280,103 @@ class DownloaderApp(tk.Tk):
         def done() -> None:
             self._refresh_node_status()
             self._finish_process_ui(message, ok)
+
         self.after(0, done)
 
     def stop_download(self) -> None:
+        self.cancelled = True
+        self.stop_button.configure(state="disabled")
+        if self.stop_button.winfo_ismapped():
+            self.stage.set("Stopping")
+        else:
+            self.status_var.set("Stopping update...")
         if self.process is not None:
-            self.process.terminate()
+            self._stop_process(self.process)
+
+    @staticmethod
+    def _stop_process(process):
+        if process.poll() is not None:
+            return
+        if os.name == "nt":
+            # Windows venv launchers and FFmpeg can be children of the process we started.
+            subprocess.run(
+                ["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        else:
+            process.terminate()
 
     def _run_update_engine(self) -> None:
         command = downloader.update_engine_command()
         result = self._run_process(command)
-        self.after(0, lambda: self._finish_process_ui("Update complete." if result == 0 else f"Update failed. Exit code: {result}", result == 0))
+        message = (
+            "Update stopped."
+            if self.cancelled
+            else (
+                "Update complete."
+                if result == 0
+                else f"Update failed. Exit code: {result}"
+            )
+        )
+        self.after(
+            0,
+            lambda: self._finish_process_ui(
+                message, result == 0 and not self.cancelled
+            ),
+        )
 
     def _run_download(self, args: object) -> None:
         output_dir = Path(args.output)
         try:
-            before = downloader.snapshot_output_files(output_dir)
             command = downloader.build_download_command(args)
         except OSError as error:
-            self.after(0, lambda message=str(error): self._download_start_failed(message))
+            self.after(
+                0, lambda message=str(error): self._download_start_failed(message)
+            )
             return
-        self.after(0, lambda: self.log("Running: " + " ".join(f'"{part}"' if " " in part else part for part in command), "muted"))
-        result = self._run_process(command)
-        files = downloader.changed_output_files(output_dir, before)
+        # Only GUI telemetry differs from the command used by the CLI.
+        template = (
+            "download:NOXLAB_PROGRESS "
+            "%(progress.{status,downloaded_bytes,total_bytes,total_bytes_estimate,speed,eta})j"
+        )
+        command[-1:-1] = [
+            "--encoding",
+            "utf-8",
+            "--no-simulate",
+            "--print",
+            "before_dl:NOXLAB_FILE %(filename)j",
+            "--print",
+            "after_move:NOXLAB_SAVED %(filepath)j",
+            "--progress-template",
+            template,
+        ]
+        result = self._run_process(command, transfer=True)
 
         def done() -> None:
-            if result == 0:
+            self.bar.stop()
+            files = self.transfer_paths
+            if self.cancelled:
+                self.stage.set("Stopped")
+                self.status_var.set("Stopped.")
+                self.transfer_actions(self.retry_button)
+            elif result == 0:
+                self.stage.set("Completed")
+                self.percent.set("100%")
+                self.bar.configure(mode="determinate", value=100)
+                self.metrics[1].set("\u2014")
+                self.metrics[2].set("0:00")
+                if files:
+                    self.filename.set(Path(files[-1]).name)
+                    self.stage.set(
+                        "Completed"
+                        if len(files) == 1
+                        else f"Completed   /   {len(files)} files"
+                    )
+                else:
+                    self.filename.set("Download finished")
+                self.transfer_actions(self.folder_button)
                 self.log("Done.", "ok")
                 if files:
                     self.log("Saved to:", "ok")
@@ -420,6 +386,9 @@ class DownloaderApp(tk.Tk):
                     self.log(f"Output folder: {output_dir.resolve()}", "ok")
                 self.status_var.set("Done.")
             else:
+                self.stage.set("Failed")
+                self.state_label.configure(fg=CORAL)
+                self.transfer_actions(self.retry_button)
                 self.log(f"Download failed. Exit code: {result}", "error")
                 for message in downloader.download_failure_help():
                     self.log(message, "error")
@@ -429,7 +398,31 @@ class DownloaderApp(tk.Tk):
 
         self.after(0, done)
 
-    def _run_process(self, command: list[str]) -> int:
+    def _transfer_line(self, line):
+        prefix, _, data = line.partition(" ")
+        if prefix in ("NOXLAB_FILE", "NOXLAB_SAVED", "NOXLAB_PROGRESS"):
+            try:
+                value = json.loads(data)
+            except ValueError:
+                self.log(line)
+                return
+            if prefix == "NOXLAB_PROGRESS":
+                self.show_progress(value)
+            elif prefix == "NOXLAB_FILE":
+                self.clear_metrics()
+                self.filename.set(Path(value).name)
+                self.stage.set("Downloading")
+                self.log("Downloading " + Path(value).name)
+            else:
+                self.transfer_paths.append(value)
+            return
+        self.log(line)
+        if line.startswith("ERROR:"):
+            self.filename.set(line.removeprefix("ERROR:").strip())
+        elif line.startswith(("[Merger]", "[ExtractAudio]", "[Fixup")):
+            self.stage.set("Processing")
+
+    def _run_process(self, command: list[str], transfer=False) -> int:
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         try:
             self.process = subprocess.Popen(
@@ -442,14 +435,24 @@ class DownloaderApp(tk.Tk):
                 creationflags=creationflags,
             )
             assert self.process.stdout is not None
+            if self.cancelled and (
+                transfer or command == downloader.update_engine_command()
+            ):
+                self._stop_process(self.process)
             for line in self.process.stdout:
-                self.after(0, lambda text=line.rstrip(): self.log(text))
+                self.after(
+                    0, self._transfer_line if transfer else self.log, line.rstrip()
+                )
             return self.process.wait()
         except OSError as error:
             self.after(0, lambda message=str(error): self.log(message, "error"))
             return 1
 
     def _download_start_failed(self, message: str) -> None:
+        self.stage.set("Failed")
+        self.state_label.configure(fg=CORAL)
+        self.filename.set(message)
+        self.transfer_actions(self.retry_button)
         self.log(message, "error")
         for hint in downloader.download_failure_help():
             self.log(hint, "error")
@@ -462,6 +465,7 @@ class DownloaderApp(tk.Tk):
         self.log(message, "muted")
 
     def _finish_process_ui(self, message: str, ok: bool) -> None:
+        self.update_stop.pack_forget()
         self.log(message, "ok" if ok else "error")
         self.status_var.set(message)
         self.set_running(False)

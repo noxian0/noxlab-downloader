@@ -1,6 +1,22 @@
-# NoxLab Downloader
+# NoxLab Downloader Preview
 
-![Main Menu](img/noxlabdl-v1-1.png)
+Double-click **Launch Preview.cmd** in this folder to run the Windows preview.
+On a fresh checkout it runs setup first. Setup creates a separate **NoxLab
+Downloader Preview** shortcut. The preview uses its own environment and
+`downloads` folder.
+
+![Idle downloader](design/idle.png)
+
+Paste a link and choose **Download**. **Options** contains the mode, resolution,
+format, cookies, proxy and playlist settings. During a download the main window
+shows the current file, transfer progress, speed and time remaining. **Stop**
+interrupts the transfer. **Retry** repeats a failed or stopped request with
+its original settings. **Open folder** opens the download location.
+
+**View output** opens the session's diagnostic output. **Tools** contains the
+engine updater and Node.js installer.
+
+![Download in progress](design/downloading.png)
 
 NoxLab Downloader is a Windows app and command prompt tool for downloading
 video or audio from links supported by `yt-dlp`, including YouTube, Instagram,
@@ -65,7 +81,7 @@ Include **pip**, **Tcl/Tk and IDLE**, and **Add python.exe to PATH**, then run
    includes `ffmpeg.exe` and `ffprobe.exe`, which are needed for sound,
    merging video/audio streams, and audio-only conversions.
 5. Creates a `downloads` folder.
-6. Creates a `NoxLab Downloader` shortcut on your desktop and in the project folder.
+6. Creates a `NoxLab Downloader Preview` shortcut on your desktop and in the project folder.
 
 The setup installs these Python packages:
 
@@ -83,7 +99,7 @@ accept the installation option.
 **Node.js LTS is recommended for YouTube videos**, especially when a YouTube
 download fails. It runs the JavaScript helper used by yt-dlp for YouTube.
 
-1. Open NoxLab Downloader and click **Install Node.js LTS**.
+1. Open **Tools** in NoxLab Downloader Preview and click **Install Node.js LTS**.
 2. Wait for the official installer to download from [nodejs.org](https://nodejs.org/).
 3. Complete the Node.js setup window. Keep **Add to PATH** enabled and approve
    the Windows administrator prompt if it appears. Extra build tools are not
@@ -106,7 +122,7 @@ otherwise successful install, close and reopen the app.
 Recommended start method:
 
 ```text
-NoxLab Downloader
+NoxLab Downloader Preview
 ```
 
 Use the shortcut created on your desktop or inside the project folder.

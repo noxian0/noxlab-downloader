@@ -80,15 +80,18 @@ class RuntimeInstallTests(unittest.TestCase):
 
     def test_controls_fit_minimum_and_default_window_sizes(self):
         self.app.deiconify()
-        for size in ("980x660", "1180x760"):
+        self.app.transfer_actions(self.app.stop_button)
+        for size in ("595x460", "900x580"):
             self.app.geometry(size)
             self.app.update()
             self.app.update_idletasks()
-            for widget in (self.app.download_button, self.app.update_button, self.app.node_button, self.app.stop_button):
+            for widget in (self.app.download_button, self.app.bar, self.app.stop_button):
                 x = widget.winfo_rootx() - self.app.winfo_rootx()
                 self.assertGreaterEqual(x, 0)
                 self.assertLessEqual(x + widget.winfo_width(), self.app.winfo_width())
                 self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth())
+                self.assertLessEqual(widget.winfo_rooty() + widget.winfo_height(),
+                                     self.app.winfo_rooty() + self.app.winfo_height())
 
 
 if __name__ == "__main__":
