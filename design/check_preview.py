@@ -1,4 +1,4 @@
-"""Run in the preview environment on Windows. Pillow is only needed to capture images."""
+"""Local Windows transfer check. Pillow is only needed to capture images."""
 
 import ctypes
 from functools import partial
@@ -158,6 +158,7 @@ def main():
             os.chdir(work)
             gui["set_windows_app_user_model_id"]()
             app = gui["DownloaderApp"]()
+            app.download_dir = (work / "downloads").resolve()
             app.attributes("-topmost", True)
             task = exercise(
                 app, f"http://127.0.0.1:{server.server_port}/{quote(source.name)}", work

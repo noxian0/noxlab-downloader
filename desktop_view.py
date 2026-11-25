@@ -1,4 +1,4 @@
-"""Tk presentation for the Windows preview. Download settings live on the app."""
+"""Tk presentation for the Windows downloader."""
 
 import tkinter as tk
 from tkinter import font as tkfont
@@ -15,6 +15,12 @@ BRAND = r"""
 | \| |/  \| \/ | |   /  \| _ )
 | .  | () |>  <| |__| /\ | _ \
 |_|\_|\__/|_/\_|____|_||_|___/
+""".strip("\n")
+DOWNLOADER = r"""
+ __   __  _   _ _  _ _     __   __  __  ___ ___
+|  \ /  \| | | | \| | |   /  \ /  \|  \| __| _ \
+| | | () | |_| | .  | |__| () | /\ | | | _||   /
+|__/ \__/ \_/\_/|_|\_|____|\__/|_||_|__/|___|_|_\
 """.strip("\n")
 
 
@@ -135,7 +141,7 @@ class DesktopView:
         self.playlist_var = tk.BooleanVar()
         self.status_var = tk.StringVar(value="Ready")
         self.node_status = tk.StringVar()
-        self.option_summary = tk.StringVar()
+        self.flash_timer = None
         self.filename = tk.StringVar(value="Waiting for a link")
         self.stage = tk.StringVar(value="Idle")
         self.percent = tk.StringVar(value="\u2014")
@@ -150,16 +156,16 @@ class DesktopView:
             side="left"
         )
         tk.Frame(head, bg=LINE, width=1, height=27).pack(side="left", padx=16)
-        label(head, "Downloader", bold=True, size=15, color=WHITE).pack(side="left")
-        button(head, "Tools", lambda: self.show_dialog("Tools"), "Header.TButton").pack(
-            side="right"
-        )
+        label(head, DOWNLOADER, font="Consolas", bold=True, size=7, color=WHITE).pack(side="left")
+        self.help_button = button(head, "Troubleshoot", self.open_troubleshoot, "Header.TButton")
+        self.help_button.pack(side="right")
         rule(self)
         foot = tk.Frame(self, bg=HEADER, padx=18, pady=2)
         foot.pack(side="bottom", fill="x")
         button(foot, "Downloads folder", self.open_downloads, "Header.TButton").pack(
             side="right"
         )
+        button(foot, "Change folder", self.change_folder, "Header.TButton").pack(side="right")
         label(
             foot, "Discord: noxian_    /    GitHub: noxian0", size=9, color=MUTED
         ).pack(side="left")
@@ -219,14 +225,22 @@ class DesktopView:
         sync_prompt()
         button(field, "Paste", self.paste_source).pack(side="right", padx=3, pady=3)
         options = row(work)
-        options.pack(fill="x", pady=(6, 13))
-        label(options, var=self.option_summary, size=10, color=MUTED).pack(side="left")
-        button(
-            options,
-            "Options\u2026",
-            lambda: self.show_dialog("Download options"),
-            "Quiet.TButton",
-        ).pack(side="right")
+        options.pack(fill="x", pady=(5, 6))
+        for i, (name, var, values) in enumerate((
+            ("Mode", self.mode_var, ("video", "audio", "mute")),
+            ("Resolution", self.resolution_var, downloader.RESOLUTIONS),
+            ("Format", self.format_var, downloader.VIDEO_FORMATS),
+            ("Cookies", self.cookies_var, downloader.COOKIE_BROWSERS),
+        )):
+            options.columnconfigure(i, weight=1, uniform="selector")
+            label(options, name, size=9).grid(row=0, column=i, sticky="w")
+            box = ttk.Combobox(options, textvariable=var, values=values, state="readonly", width=6)
+            box.grid(row=1, column=i, padx=(0, 6), sticky="ew")
+            if i == 1:
+                self.resolution_box = box
+            elif i == 2:
+                self.format_box = box
+        button(options, "Proxy / playlist", lambda: self.show_dialog("Proxy and playlist"), "Quiet.TButton").grid(row=1, column=4)
         rule(work)
         section = row(work)
         section.pack(fill="x", pady=(12, 7))
@@ -287,7 +301,7 @@ class DesktopView:
         self.name_label.bind("<Configure>", fit_title)
         self.filename.trace_add("write", fit_title)
         self.retry_button = button(identity, "Retry", self.retry_download)
-        self.folder_button = button(identity, "Open folder", self.open_downloads)
+        self.folder_button = button(identity, "Open folder", lambda: self.open_downloads(self.last_request.output))
         self.stop_button = button(identity, "Stop", self.stop_download)
         progress_line = row(panel)
         progress_line.grid(row=2, column=0, sticky="ew")
@@ -350,29 +364,25 @@ class DesktopView:
         dialog.lift()
         dialog.focus_set()
 
+    def clear_help_alert(self):
+        if self.flash_timer is not None:
+            self.after_cancel(self.flash_timer)
+            self.flash_timer = None
+        self.help_button.configure(style="Header.TButton")
+
+    def flash_troubleshoot(self):
+        self.clear_help_alert()
+        def pulse(step=0):
+            self.help_button.configure(style="Primary.TButton" if step % 2 == 0 else "Header.TButton")
+            self.flash_timer = self.after(600, pulse, step + 1) if step < 4 else None
+        pulse()
+
+    def open_troubleshoot(self):
+        self.clear_help_alert()
+        self.show_dialog("Troubleshoot")
+
     def _build_dialogs(self):
-        options = self._dialog("Download options")
-        for n, (title, var, values) in enumerate(
-            (
-                ("Mode", self.mode_var, ("video", "audio", "mute")),
-                ("Resolution", self.resolution_var, downloader.RESOLUTIONS),
-                ("Format", self.format_var, downloader.VIDEO_FORMATS),
-                ("Browser cookies", self.cookies_var, downloader.COOKIE_BROWSERS),
-            )
-        ):
-            label(options, title).grid(
-                row=n, column=0, sticky="w", padx=(0, 24), pady=5
-            )
-            box = ttk.Combobox(
-                options, textvariable=var, values=values, state="readonly", width=25
-            )
-            box.grid(row=n, column=1, sticky="ew", pady=4)
-            if n == 0:
-                self.mode_box = box
-            if n == 1:
-                self.resolution_box = box
-            if n == 2:
-                self.format_box = box
+        options = self._dialog("Proxy and playlist")
         label(options, "Proxy URL").grid(row=4, column=0, sticky="w")
         tk.Entry(
             options,
@@ -391,14 +401,12 @@ class DesktopView:
         ttk.Checkbutton(
             options, text="Download playlist", variable=self.playlist_var
         ).grid(row=6, columnspan=2, sticky="w", pady=10)
-        button(options, "Done", self.dialogs["Download options"].withdraw).grid(
+        button(options, "Done", self.dialogs["Proxy and playlist"].withdraw).grid(
             row=7, column=1, sticky="e"
         )
         self.mode_var.trace_add("write", lambda *_: self._update_format_choices())
-        for var in (self.format_var, self.resolution_var, self.playlist_var):
-            var.trace_add("write", lambda *_: self._summary())
-        tools = self._dialog("Tools")
-        self.update_button = button(tools, "Update engine", self.update_engine)
+        tools = self._dialog("Troubleshoot")
+        self.update_button = button(tools, "Update yt-dlp", self.update_engine)
         self.update_button.pack(anchor="w", pady=(0, 10))
         self.update_stop = button(tools, "Stop update", self.stop_download)
         rule(tools)
@@ -439,21 +447,6 @@ class DesktopView:
         except tk.TclError:
             pass
         self.source_entry.focus_set()
-
-    def _summary(self):
-        mode = self.mode_var.get()
-        bits = [
-            {"video": "Video + audio", "mute": "Muted video", "audio": "Audio only"}[
-                mode
-            ],
-            self.format_var.get().upper(),
-        ]
-        if mode != "audio":
-            res = self.resolution_var.get()
-            bits.append("Best resolution" if res == "best" else f"Up to {res}p")
-        if self.playlist_var.get():
-            bits.append("Playlist")
-        self.option_summary.set("   /   ".join(bits))
 
     def clear_metrics(self):
         self.bar.stop()

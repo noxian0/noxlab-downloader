@@ -53,9 +53,9 @@ shape(
 )
 resample = Image.Resampling.LANCZOS
 icon = tile.resize((256, 256), resample)
-icon.save(assets / "downloader-preview.png")
+icon.save(assets / "downloader.png")
 icon.save(
-    assets / "downloader-preview.ico",
+    assets / "downloader.ico",
     sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)],
 )
 sheet = Image.new("RGB", (600, 332), "#222328")

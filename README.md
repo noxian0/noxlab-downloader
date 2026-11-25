@@ -1,28 +1,20 @@
-# NoxLab Downloader Preview
+# NoxLab Downloader
 
-Double-click **Launch Preview.cmd** in this folder to run the Windows preview.
-On a fresh checkout it runs setup first. Setup creates a separate **NoxLab
-Downloader Preview** shortcut. The preview uses its own environment and
-`downloads` folder.
+Double-click **Launch Downloader.cmd** to start. On a fresh installation it runs setup first and creates a **NoxLab Downloader** shortcut.
 
-![Idle downloader](design/idle.png)
+Paste a link, choose the mode (video with sound, audio only, or mute), resolution, and format directly below it, then click **Download**. Cookies are in the same row; **Proxy / playlist** contains the optional proxy and playlist switch.
 
-Paste a link and choose **Download**. **Options** contains the mode, resolution,
-format, cookies, proxy and playlist settings. During a download the main window
-shows the current file, transfer progress, speed and time remaining. **Stop**
-interrupts the transfer. **Retry** repeats a failed or stopped request with
-its original settings. **Open folder** opens the download location.
+During a download you can see the filename, progress, speed, and time remaining. **Stop** interrupts a transfer. **Retry** repeats the previous request with its original settings. After completion, **Open folder** opens that transfer's location. **Change folder** selects the destination for future downloads and remembers it across app restarts. Only the folder path is saved, not a download history.
 
-**View output** opens the session's diagnostic output. **Tools** contains the
-engine updater and Node.js installer.
+After a failure, the **Troubleshoot** button flashes briefly. Open it to update yt-dlp, install Node.js LTS, or view diagnostic output.
 
-![Download in progress](design/downloading.png)
+![Downloader main window](design/idle.png)
 
 NoxLab Downloader is a Windows app and command prompt tool for downloading
 video or audio from links supported by `yt-dlp`, including YouTube, Instagram,
 TikTok, X/Twitter, SoundCloud, and many other sites.
 
-Downloads are saved in the `downloads` folder and are marked with `[NOXLAB-DOWNLOADER]`
+By default, downloads are saved in the `downloads` folder and are marked with `[NOXLAB-DOWNLOADER]`
 in the filename.
 
 ## Important
@@ -81,7 +73,7 @@ Include **pip**, **Tcl/Tk and IDLE**, and **Add python.exe to PATH**, then run
    includes `ffmpeg.exe` and `ffprobe.exe`, which are needed for sound,
    merging video/audio streams, and audio-only conversions.
 5. Creates a `downloads` folder.
-6. Creates a `NoxLab Downloader Preview` shortcut on your desktop and in the project folder.
+6. Creates a `NoxLab Downloader` shortcut on your desktop and in the project folder.
 
 The setup installs these Python packages:
 
@@ -99,7 +91,7 @@ accept the installation option.
 **Node.js LTS is recommended for YouTube videos**, especially when a YouTube
 download fails. It runs the JavaScript helper used by yt-dlp for YouTube.
 
-1. Open **Tools** in NoxLab Downloader Preview and click **Install Node.js LTS**.
+1. Open **Troubleshoot** in NoxLab Downloader and click **Install Node.js LTS**.
 2. Wait for the official installer to download from [nodejs.org](https://nodejs.org/).
 3. Complete the Node.js setup window. Keep **Add to PATH** enabled and approve
    the Windows administrator prompt if it appears. Extra build tools are not
@@ -114,7 +106,7 @@ Cancel the native installer to stop installation. If it requests a Windows
 restart, restart before retrying. If Node.js is still not detected after an
 otherwise successful install, close and reopen the app.
 
-**Update Engine** updates yt-dlp and its Python dependencies; use the separate
+**Troubleshoot > Update yt-dlp** updates yt-dlp and its Python dependencies; use the separate
 **Install Node.js LTS** button to install or update Node.js.
 
 ## Start The Tool
@@ -122,7 +114,7 @@ otherwise successful install, close and reopen the app.
 Recommended start method:
 
 ```text
-NoxLab Downloader Preview
+NoxLab Downloader
 ```
 
 Use the shortcut created on your desktop or inside the project folder.
@@ -130,7 +122,7 @@ Use the shortcut created on your desktop or inside the project folder.
 You can also double-click the windowed launcher:
 
 ```bat
-NOXLAB_DOWNLOADER.pyw
+Launch Downloader.cmd
 ```
 
 Command prompt mode is still available:
@@ -161,12 +153,12 @@ If an older copy of the downloader says that `ffprobe.exe` is missing, run
 audio downloads and video/audio merging.
 
 For TikTok errors mentioning `impersonation` or an unexpected webpage response,
-click **Update Engine** in the app. It updates yt-dlp and installs its supported
+click **Troubleshoot > Update yt-dlp** in the app. It updates yt-dlp and installs its supported
 browser-request component (`curl-cffi`).
 
 ## If A Download Fails
 
-1. Click **Update Engine**, wait for completion, then retry.
+1. Click **Troubleshoot > Update yt-dlp**, wait for completion, then retry.
 2. For YouTube, click **Install Node.js LTS**, complete the installer, and retry.
 3. If it still fails with **Access denied** or another file-permission error,
    close the app, right-click the **NoxLab Downloader** shortcut and choose

@@ -10,22 +10,14 @@ from pathlib import Path
 import subprocess
 import threading
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 
 import downloader
 from desktop_view import CORAL, MINT, DesktopView
 
 
-APP_TITLE = "NoxLab Downloader Preview"
-APP_USER_MODEL_ID = "NoxLab.Downloader.Preview"
-ASCII_TITLE = r"""
- _   _  _____ __   __ _       ___   ______        ____                      _                 _
-| \ | |/  _  \\ \ / /| |     / _ \  | ___ \      |  _ \  _____      ___ __ | | ___   __ _  __| | ___ _ __
-|  \| || | | | \ V / | |    / /_\ \ | |_/ /      | | | |/ _ \ \ /\ / / '_ \| |/ _ \ / _` |/ _` |/ _ \ '__|
-| . ` || | | | /   \ | |    |  _  | | ___ \      | |_| | (_) \ V  V /| | | | | (_) | (_| | (_| |  __/ |
-| |\  |\ \_/ // /^\ \| |____| | | | | |_/ /      |____/ \___/ \_/\_/ |_| |_|_|\___/ \__,_|\__,_|\___|_|
-\_| \_/ \___/ \/   \/\_____/\_| |_/ \____/
-""".strip("\n")
+APP_TITLE = "NoxLab Downloader"
+APP_USER_MODEL_ID = "NoxLab.Downloader.App"
 
 
 class DownloaderApp(DesktopView, tk.Tk):
@@ -40,10 +32,18 @@ class DownloaderApp(DesktopView, tk.Tk):
         self.minsize(min(595, w), min(460, h))
         self.process: subprocess.Popen[str] | None = None
         self.busy = False
+        self.folder_pref = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "NoxLab" / "Downloader" / "download-folder.txt"
+        self.download_dir = Path("downloads").resolve()
+        try:
+            saved = Path(self.folder_pref.read_text(encoding="utf-8").strip())
+            if saved.is_absolute():
+                self.download_dir = saved
+        except (OSError, UnicodeError):
+            pass
 
         self.asset_dir = Path(__file__).resolve().parent / "assets"
-        self.icon_png = self.asset_dir / "downloader-preview.png"
-        self.icon_ico = self.asset_dir / "downloader-preview.ico"
+        self.icon_png = self.asset_dir / "downloader.png"
+        self.icon_ico = self.asset_dir / "downloader.ico"
         self._window_icon: tk.PhotoImage | None = None
         self._native_icon_handles: list[int] = []
         self._apply_window_icon()
@@ -161,7 +161,6 @@ class DownloaderApp(DesktopView, tk.Tk):
         self.resolution_box.configure(
             state="disabled" if self.mode_var.get() == "audio" else "readonly"
         )
-        self._summary()
 
     def _node_warning(self) -> None:
         if not downloader.detect_js_runtime("auto"):
@@ -187,14 +186,29 @@ class DownloaderApp(DesktopView, tk.Tk):
         self.output.delete("1.0", "end")
         self.output.configure(state="disabled")
 
-    def open_downloads(self) -> None:
-        folder = Path("downloads").resolve()
-        folder.mkdir(parents=True, exist_ok=True)
-        os.startfile(folder)
+    def open_downloads(self, destination=None) -> None:
+        folder = Path(destination) if destination else self.download_dir
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            os.startfile(folder)
+        except OSError as error:
+            messagebox.showerror(APP_TITLE, str(error), parent=self)
+
+    def change_folder(self) -> None:
+        chosen = filedialog.askdirectory(parent=self, title="Change download folder", initialdir=self.download_dir)
+        if not chosen:
+            return
+        self.download_dir = Path(chosen).resolve()
+        try:
+            self.folder_pref.parent.mkdir(parents=True, exist_ok=True)
+            self.folder_pref.write_text(str(self.download_dir), encoding="utf-8")
+        except OSError:
+            messagebox.showwarning(APP_TITLE, "Folder changed for this session only.", parent=self)
 
     def current_args(self) -> object:
         args = copy.copy(downloader.build_parser().parse_args([]))
         args.url = self.url_var.get().strip()
+        args.output = str(self.download_dir)
         args.mode = self.mode_var.get()
         args.resolution = "best" if args.mode == "audio" else self.resolution_var.get()
         args.format = self.format_var.get()
@@ -236,6 +250,7 @@ class DownloaderApp(DesktopView, tk.Tk):
             self.begin_download(self.last_request)
 
     def begin_download(self, args):
+        self.clear_help_alert()
         self.last_request = args
         self.transfer_paths.clear()
         self.cancelled = False
@@ -387,6 +402,7 @@ class DownloaderApp(DesktopView, tk.Tk):
                 self.status_var.set("Done.")
             else:
                 self.stage.set("Failed")
+                self.flash_troubleshoot()
                 self.state_label.configure(fg=CORAL)
                 self.transfer_actions(self.retry_button)
                 self.log(f"Download failed. Exit code: {result}", "error")
@@ -449,6 +465,7 @@ class DownloaderApp(DesktopView, tk.Tk):
             return 1
 
     def _download_start_failed(self, message: str) -> None:
+        self.flash_troubleshoot()
         self.stage.set("Failed")
         self.state_label.configure(fg=CORAL)
         self.filename.set(message)
