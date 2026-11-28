@@ -110,7 +110,7 @@ class RuntimeInstallTests(unittest.TestCase):
         app.cookies_var.set("opera-gx")
         app.last_request = app.current_args()
         app._transfer_line(message)
-        self.assertIn("Exit Opera GX", app.output.get("1.0", "end"))
+        self.assertIn("Fully exit the selected internet browser", app.output.get("1.0", "end"))
         with patch.object(app, "clipboard_clear"), patch.object(app, "clipboard_append") as put:
             app.copy_error_button.invoke()
             put.assert_called_once_with(message)

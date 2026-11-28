@@ -212,9 +212,10 @@ class DownloaderApp(DesktopView, tk.Tk):
             return
         messagebox.showwarning(
             "Download failed | Browser cookies",
-            f"This download used cookies from {name}. An open browser can lock its cookie database.\n\n"
-            f"Stay signed in, save your work, and fully exit {name}. Open Task Manager "
-            f"(Ctrl+Shift+Esc). If {name} is still running in the background, end its remaining "
+            f"Selected internet browser: {name}\n\n"
+            "An open browser can lock its cookie database. Stay signed in, save your work, "
+            "and fully exit the browser. Open Task Manager "
+            "(Ctrl+Shift+Esc). If that browser is still running in the background, end its remaining "
             "browser processes, then click Retry in NoxLab.\n\n"
             "Already closed it? Check View output for the actual error; it may have a different cause.",
             parent=self,
@@ -545,14 +546,14 @@ class DownloaderApp(DesktopView, tk.Tk):
         self.log(line)
         if line.startswith("ERROR:"):
             self.filename.set(line.removeprefix("ERROR:").strip())
-            if self.last_request and self.last_request.cookies_browser == "opera-gx":
+            if self.last_request and self.last_request.cookies_browser in BROWSER_NAMES:
                 problem = line.lower()
                 if "could not copy" in problem and "cookie" in problem:
-                    self.log("Exit Opera GX completely, then retry under your usual Windows account.", "muted")
+                    self.log("Fully exit the selected internet browser, then retry under your usual Windows account.", "muted")
                 elif "decrypt" in problem or "dpapi" in problem:
-                    self.log("The engine could not read the saved login. Try signing in with Firefox, choose firefox under Cookies, then start a new download.", "muted")
+                    self.log("The engine could not read the saved login. Use your usual Windows account. If you switch browsers, update Cookies and start a new download.", "muted")
                 elif "could not find" in problem and "cookies database" in problem:
-                    self.log("No cookie database was found at the reported path. Compare it with Profile in opera:about in the signed-in GX window.", "muted")
+                    self.log("No cookie database was found at the reported path. Check that the selected internet browser and profile match the one where you signed in.", "muted")
         elif line.startswith(("[Merger]", "[ExtractAudio]", "[Fixup")):
             self.stage.set("Processing")
 

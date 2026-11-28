@@ -1,19 +1,5 @@
 # NoxLab Downloader
 
-**v1.3.0 introduces the redesigned Windows UI** with a native dark title bar, ASCII branding, inline download settings, a link queue, and live file and playlist progress.
-
-Double-click **Launch Downloader.cmd** to start. On a fresh installation it runs setup first and creates a **NoxLab Downloader** shortcut.
-
-Paste a link, choose the mode (video with sound, audio only, or mute), resolution, and format directly below it, then click **Download**. Cookies are in the same row; **Proxy / playlist** contains the optional proxy and playlist switch.
-
-During a download you can see the filename, progress, speed, and time remaining. **Stop** interrupts a transfer. **Retry** repeats the previous request with its original settings. After completion, **Open folder** opens that transfer's location. **Change folder** selects the destination for future downloads and remembers it across app restarts. Only the folder path is saved, not a download history.
-
-While a transfer is running, paste another link and click **Add to queue**. Each link keeps the options and folder you selected for it. Queued links run in order after a successful transfer. After a failure or stop, click **Retry** or **Next queued**. **Clear** resets the link and removes waiting downloads; it does not stop the active transfer or delete files.
-
-For a playlist, the current download shows the number of items saved and the playlist total alongside the current file's progress. If the site doesn't provide a total, it displays `?` instead.
-
-After a failure, the **Troubleshoot** button flashes briefly. Open it to update yt-dlp, install Node.js LTS, or view diagnostic output.
-
 ![NoxLab Downloader v1.3.0 main window](img/main-window.png)
 
 NoxLab Downloader is a Windows app and command prompt tool for downloading
@@ -168,10 +154,10 @@ Open **View output** for the actual error. **Copy last error** copies one error 
 
 ### Browser cookies and login-only links
 
-1. In the browser and profile selected under **Cookies**, sign in and confirm the exact post plays in a normal window. For Opera GX select **opera-gx**, not **opera**. Stay signed in.
-2. Save your work and fully exit that browser before retrying. Closing only the site's tab is not enough. If you selected Chrome, exit Chrome; if you selected Opera GX, exit Opera GX. The same reminder applies to Edge, Firefox, Brave, Opera and Vivaldi.
-3. If it still says **Could not copy ... cookie database**, press **Ctrl+Shift+Esc** to open Task Manager. Under **Processes**, check for that browser, including background processes. End only its remaining browser processes, then click **Retry**. A Chromium-based browser such as Opera GX can produce an error that says *Chrome*. See [yt-dlp issue #7271](https://github.com/yt-dlp/yt-dlp/issues/7271).
-4. **Cookies database not found** means the browser or profile location may be wrong. For Opera GX, compare the reported path with **Profile** in `opera:about`. **Failed to decrypt / DPAPI** is a different error: use your normal Windows account. An alternative is to sign in and confirm playback in Firefox, close Firefox, select **firefox**, and start a **new download**. Do not disable browser security or send anyone your cookies.
+1. Sign in using your usual internet browser and confirm the exact post plays in a normal window. In NoxLab, select that same browser under **Cookies**. For example, select **chrome** if you signed in with Chrome.
+2. Stay signed in, save your work, and fully exit the browser before retrying. Closing just the site's tab is not enough.
+3. **Could not copy the cookie database:** Open Task Manager (**Ctrl+Shift+Esc**). Under **Processes**, end only the remaining processes for the selected browser, then click **Retry**. The error may mention Chrome even if you selected a different Chromium-based browser. See [yt-dlp issue #7271](https://github.com/yt-dlp/yt-dlp/issues/7271).
+4. **Cookies database not found:** Check that the selected browser and profile match the one where you signed in. **Failed to decrypt / DPAPI:** Run NoxLab under your usual Windows account. If you switch browsers, confirm playback in the new browser, close it, update **Cookies**, and start a **new download**. Do not disable browser security or send anyone your cookies.
 
 The cookie reminder appears after any failed download that selected a browser. It does not mean cookies caused the failure. If cookie loading succeeds but the site rejects the request, check account access and the specific site error.
 
@@ -184,7 +170,7 @@ The cookie reminder appears after any failed download that selected a browser. I
 | Missing FFmpeg/ffprobe, audio conversion or merge fails | Run `setup.bat` from the extracted app folder to restore the toolset. A format change cannot restore audio the source does not offer. |
 | Video has no sound or Windows reports unsupported Opus | Select **video** (not **mute**) and **mp4** for the AAC-compatible option. Check that the original post actually plays sound. |
 | Requested format or resolution unavailable | Choose **best** or a lower resolution, or try **mkv** or **webm**, then start a new download. |
-| SoundCloud returns only a short preview, or the site says region restricted | Check whether the *full* track plays for your account. The app cannot turn a preview into a full track. Opera GX's built-in VPN applies to the browser, not the downloader. |
+| SoundCloud returns only a short preview, or the site says region restricted | Check whether the *full* track plays for your account. The app cannot turn a preview into a full track. A browser-only VPN does not route the downloader's traffic. |
 | Proxy timed out, refused the connection, or closed without a response | Check the protocol, host and port against your provider's settings. Test with the proxy field empty to isolate the problem. See [Proxy Box](#proxy-box). |
 | Access denied while **saving a file** | Use **Change folder** to choose a writable location. Use administrator mode only for a known file-permission issue; it does not fix browser locks, missing media or site restrictions. |
 
@@ -211,20 +197,10 @@ noxdl.bat "https://www.youtube.com/watch?v=VIDEO_ID" --resolution 720 --mode mut
 Use browser cookies, useful for some private or login-only links:
 
 ```bat
-noxdl.bat "https://www.instagram.com/reel/SHORTCODE/" --cookies-browser edge
+noxdl.bat "https://www.instagram.com/reel/SHORTCODE/" --cookies-browser chrome
 ```
 
-Opera GX cookies can be used with:
-
-```bat
-noxdl.bat "https://soundcloud.com/example/track" --cookies-browser opera-gx
-```
-
-For Instagram, first check the reel plays in the same signed-in GX profile. If yt-dlp cannot copy the cookie database, fully quit GX and retry. If Windows cookie decryption fails, try signing in with Firefox and starting a **new download** with Cookies set to `firefox`; **Retry** keeps the old settings. In **View output**, choose **Copy last error**, or select specific text and press Ctrl+C. Never share cookies or session IDs.
-
-Opera GX VPN only affects traffic inside Opera GX. It does not automatically
-route Python, yt-dlp, or FFmpeg through the browser VPN. If a song/video is
-country blocked, use a system-wide VPN or a proxy that affects all apps.
+For cookie errors, see [Browser cookies and login-only links](#browser-cookies-and-login-only-links).
 
 If you have a proxy URL, you can pass it directly:
 
@@ -257,9 +233,8 @@ Use the proxy box when:
 Do not put a normal website link in the proxy box. The normal video/song link
 goes in the Link box. The proxy box only accepts proxy server addresses.
 
-Opera GX VPN only works inside Opera GX. It does not automatically affect
-NoxLab Downloader, Python, yt-dlp, or FFmpeg. For region blocks, use a
-system-wide VPN or a proxy URL.
+A browser-only VPN does not route traffic from NoxLab Downloader. To use a
+proxy with NoxLab, enter its URL in the proxy box.
 
 Show every format available for a link:
 
@@ -296,7 +271,6 @@ NoxLab Downloader runs locally on your PC. During normal use it can:
 - contact the website from the link you paste
 - optionally read browser cookies if you choose `--cookies-browser` or select
   cookies in the menu
-- read Opera GX cookies from your Opera GX profile when `opera-gx` is selected
 - use a proxy if you provide one with `--proxy` or enter one in the menu
 - allow yt-dlp to fetch its recommended YouTube JavaScript helper from GitHub
   when a JavaScript runtime is available
