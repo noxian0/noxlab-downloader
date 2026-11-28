@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import copy
+from collections import deque
 import ctypes
 import json
 import os
 from pathlib import Path
 import subprocess
 import threading
+import webbrowser
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
@@ -18,6 +20,10 @@ from desktop_view import CORAL, MINT, DesktopView
 
 APP_TITLE = "NoxLab Downloader"
 APP_USER_MODEL_ID = "NoxLab.Downloader.App"
+TROUBLESHOOT_URL = "https://github.com/noxian0/noxlab-downloader/blob/main/README.md#if-a-download-fails"
+
+BROWSER_NAMES = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "firefox": "Firefox",
+                 "brave": "Brave", "opera": "Opera", "opera-gx": "Opera GX", "vivaldi": "Vivaldi"}
 
 
 class DownloaderApp(DesktopView, tk.Tk):
@@ -32,6 +38,11 @@ class DownloaderApp(DesktopView, tk.Tk):
         self.minsize(min(595, w), min(460, h))
         self.process: subprocess.Popen[str] | None = None
         self.busy = False
+        self.transferring = False
+        self.pending = deque()
+        self.playlist_id = None
+        self.playlist_total = None
+        self.saved_entries = set()
         self.folder_pref = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "NoxLab" / "Downloader" / "download-folder.txt"
         self.download_dir = Path("downloads").resolve()
         try:
@@ -176,15 +187,38 @@ class DownloaderApp(DesktopView, tk.Tk):
         )
 
     def log(self, text: str, tag: str | None = None) -> None:
+        if text.lstrip().startswith("ERROR:"):
+            self.last_error = text.strip()
+            self.copy_error_button.configure(state="normal")
         self.output.configure(state="normal")
         self.output.insert("end", text + "\n", tag)
         self.output.configure(state="disabled")
         self.output.see("end")
 
     def clear_output(self) -> None:
+        self.last_error = ""
+        self.copy_error_button.configure(state="disabled")
         self.output.configure(state="normal")
         self.output.delete("1.0", "end")
         self.output.configure(state="disabled")
+
+    def open_troubleshooting_guide(self):
+        if not webbrowser.open(TROUBLESHOOT_URL):
+            messagebox.showinfo("Troubleshooting guide", "Open README.md in the app folder and go to 'If A Download Fails'.", parent=self)
+
+    def remind_about_browser(self, browser):
+        name = BROWSER_NAMES.get(browser)
+        if not name:
+            return
+        messagebox.showwarning(
+            "Download failed | Browser cookies",
+            f"This download used cookies from {name}. An open browser can lock its cookie database.\n\n"
+            f"Stay signed in, save your work, and fully exit {name}. Open Task Manager "
+            f"(Ctrl+Shift+Esc). If {name} is still running in the background, end its remaining "
+            "browser processes, then click Retry in NoxLab.\n\n"
+            "Already closed it? Check View output for the actual error; it may have a different cause.",
+            parent=self,
+        )
 
     def open_downloads(self, destination=None) -> None:
         folder = Path(destination) if destination else self.download_dir
@@ -219,7 +253,11 @@ class DownloaderApp(DesktopView, tk.Tk):
 
     def set_running(self, running: bool, cancellable: bool = True) -> None:
         self.busy = running
-        self.download_button.configure(state="disabled" if running else "normal")
+        self.download_button.configure(
+            text="Add to queue" if self.transferring else "\u2193   Download",
+            state="disabled" if running and not self.transferring else "normal",
+        )
+        self.refresh_queue()
         self.update_button.configure(state="disabled" if running else "normal")
         self.node_button.configure(state="disabled" if running else "normal")
         self.stop_button.configure(
@@ -227,7 +265,7 @@ class DownloaderApp(DesktopView, tk.Tk):
         )
 
     def start_download(self) -> None:
-        if self.busy:
+        if self.busy and not self.transferring:
             return
         args = self.current_args()
         if not args.url:
@@ -243,13 +281,73 @@ class DownloaderApp(DesktopView, tk.Tk):
             messagebox.showerror(APP_TITLE, "Invalid download options.")
             return
 
-        self.begin_download(args)
+        self.url_var.set("")
+        if self.transferring:
+            self.pending.append(args)
+            self.refresh_queue()
+        else:
+            self.begin_download(args)
+
+    def refresh_queue(self):
+        if not self.pending:
+            self.queue_button.pack_forget()
+            return
+        count = len(self.pending)
+        self.queue_button.configure(
+            text=f"{count} queued" if self.busy else f"Next queued ({count})",
+            state="disabled" if self.busy else "normal",
+        )
+        self.queue_button.pack(side="left", padx=8)
+
+    def next_queued(self):
+        if not self.busy and self.pending:
+            self.begin_download(self.pending.popleft())
+
+    def clear_downloads(self):
+        self.url_var.set("")
+        self.pending.clear()
+        self.refresh_queue()
+        if not self.busy:
+            self.clear_help_alert()
+            self.clear_metrics()
+            self.transfer_actions()
+            self.transfer_paths.clear()
+            self.last_request = None
+            self.reset_playlist()
+            self.stage.set("Idle")
+            self.state_label.configure(fg=MINT)
+            self.status_var.set("Ready")
+            self.filename.set("Waiting for a link")
+        self.source_entry.focus_set()
+
+    def reset_playlist(self):
+        self.playlist_id = self.playlist_total = None
+        self.saved_entries.clear()
+        self.playlist_status.set("")
+
+    def playlist_event(self, item, saved):
+        index = item.get("playlist_index")
+        if index is None:
+            return  # A single-video URL can also be submitted with playlist mode on.
+        playlist_id = item.get("playlist_id")
+        if playlist_id != self.playlist_id:
+            self.reset_playlist()
+            self.playlist_id = playlist_id
+        total = item.get("n_entries") or item.get("playlist_count")
+        if isinstance(total, int):
+            self.playlist_total = total
+        if saved:
+            self.saved_entries.add(index)
+        total_label = self.playlist_total if self.playlist_total is not None else "?"
+        self.playlist_status.set(f"Playlist: {len(self.saved_entries)} of {total_label} saved")
 
     def retry_download(self):
         if self.last_request is not None and not self.busy:
             self.begin_download(self.last_request)
 
     def begin_download(self, args):
+        self.transferring = True
+        self.reset_playlist()
         self.clear_help_alert()
         self.last_request = args
         self.transfer_paths.clear()
@@ -348,7 +446,7 @@ class DownloaderApp(DesktopView, tk.Tk):
             command = downloader.build_download_command(args)
         except OSError as error:
             self.after(
-                0, lambda message=str(error): self._download_start_failed(message)
+                0, lambda message=str(error): self._download_start_failed(message, args.cookies_browser)
             )
             return
         # Only GUI telemetry differs from the command used by the CLI.
@@ -367,6 +465,10 @@ class DownloaderApp(DesktopView, tk.Tk):
             "--progress-template",
             template,
         ]
+        if args.playlist:
+            fields = "%(.{playlist_id,playlist_index,n_entries,playlist_count})j"
+            command[-1:-1] = ["--print", "before_dl:NOXLAB_ITEM " + fields,
+                              "--print", "after_move:NOXLAB_ITEM_SAVED " + fields]
         result = self._run_process(command, transfer=True)
 
         def done() -> None:
@@ -409,20 +511,28 @@ class DownloaderApp(DesktopView, tk.Tk):
                 for message in downloader.download_failure_help():
                     self.log(message, "error")
                 self.status_var.set("Download failed.")
+            self.transferring = False
             self.set_running(False)
             self.process = None
+            if result == 0 and not self.cancelled:
+                self.next_queued()
+            elif not self.cancelled:
+                self.remind_about_browser(args.cookies_browser)
 
         self.after(0, done)
 
     def _transfer_line(self, line):
         prefix, _, data = line.partition(" ")
-        if prefix in ("NOXLAB_FILE", "NOXLAB_SAVED", "NOXLAB_PROGRESS"):
+        if prefix in ("NOXLAB_FILE", "NOXLAB_SAVED", "NOXLAB_PROGRESS", "NOXLAB_ITEM", "NOXLAB_ITEM_SAVED"):
             try:
                 value = json.loads(data)
             except ValueError:
                 self.log(line)
                 return
-            if prefix == "NOXLAB_PROGRESS":
+            if prefix in ("NOXLAB_ITEM", "NOXLAB_ITEM_SAVED"):
+                if isinstance(value, dict):
+                    self.playlist_event(value, saved=prefix == "NOXLAB_ITEM_SAVED")
+            elif prefix == "NOXLAB_PROGRESS":
                 self.show_progress(value)
             elif prefix == "NOXLAB_FILE":
                 self.clear_metrics()
@@ -435,6 +545,14 @@ class DownloaderApp(DesktopView, tk.Tk):
         self.log(line)
         if line.startswith("ERROR:"):
             self.filename.set(line.removeprefix("ERROR:").strip())
+            if self.last_request and self.last_request.cookies_browser == "opera-gx":
+                problem = line.lower()
+                if "could not copy" in problem and "cookie" in problem:
+                    self.log("Exit Opera GX completely, then retry under your usual Windows account.", "muted")
+                elif "decrypt" in problem or "dpapi" in problem:
+                    self.log("The engine could not read the saved login. Try signing in with Firefox, choose firefox under Cookies, then start a new download.", "muted")
+                elif "could not find" in problem and "cookies database" in problem:
+                    self.log("No cookie database was found at the reported path. Compare it with Profile in opera:about in the signed-in GX window.", "muted")
         elif line.startswith(("[Merger]", "[ExtractAudio]", "[Fixup")):
             self.stage.set("Processing")
 
@@ -464,16 +582,19 @@ class DownloaderApp(DesktopView, tk.Tk):
             self.after(0, lambda message=str(error): self.log(message, "error"))
             return 1
 
-    def _download_start_failed(self, message: str) -> None:
+    def _download_start_failed(self, message: str, browser="none") -> None:
+        self.transferring = False
         self.flash_troubleshoot()
         self.stage.set("Failed")
         self.state_label.configure(fg=CORAL)
         self.filename.set(message)
         self.transfer_actions(self.retry_button)
-        self.log(message, "error")
+        self.log(f"ERROR: {message}", "error")
         for hint in downloader.download_failure_help():
             self.log(hint, "error")
         self._finish_process_ui("Download failed.", False)
+        if not self.cancelled:
+            self.remind_about_browser(browser)
 
     def _start_process_ui(self, message: str, cancellable: bool = True) -> None:
         self.set_running(True, cancellable)

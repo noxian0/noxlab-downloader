@@ -194,9 +194,8 @@ def ffmpeg_setup_message() -> str:
 def browser_cookie_source(browser: str) -> str:
     if browser == "opera-gx":
         opera_gx_profile = Path(os.environ.get("APPDATA", "")) / "Opera Software" / "Opera GX Stable"
-        if opera_gx_profile.exists():
-            return f"opera:{opera_gx_profile}"
-        return "opera:Opera GX Stable"
+        # yt-dlp treats a bare Opera profile name as regular Opera, not GX.
+        return f"opera:{opera_gx_profile.resolve()}"
     return browser
 
 

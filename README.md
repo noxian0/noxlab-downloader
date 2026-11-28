@@ -1,14 +1,20 @@
 # NoxLab Downloader
 
+**v1.3.0 introduces the redesigned Windows UI** with a native dark title bar, ASCII branding, inline download settings, a link queue, and live file and playlist progress.
+
 Double-click **Launch Downloader.cmd** to start. On a fresh installation it runs setup first and creates a **NoxLab Downloader** shortcut.
 
 Paste a link, choose the mode (video with sound, audio only, or mute), resolution, and format directly below it, then click **Download**. Cookies are in the same row; **Proxy / playlist** contains the optional proxy and playlist switch.
 
 During a download you can see the filename, progress, speed, and time remaining. **Stop** interrupts a transfer. **Retry** repeats the previous request with its original settings. After completion, **Open folder** opens that transfer's location. **Change folder** selects the destination for future downloads and remembers it across app restarts. Only the folder path is saved, not a download history.
 
+While a transfer is running, paste another link and click **Add to queue**. Each link keeps the options and folder you selected for it. Queued links run in order after a successful transfer. After a failure or stop, click **Retry** or **Next queued**. **Clear** resets the link and removes waiting downloads; it does not stop the active transfer or delete files.
+
+For a playlist, the current download shows the number of items saved and the playlist total alongside the current file's progress. If the site doesn't provide a total, it displays `?` instead.
+
 After a failure, the **Troubleshoot** button flashes briefly. Open it to update yt-dlp, install Node.js LTS, or view diagnostic output.
 
-![Downloader main window](design/idle.png)
+![NoxLab Downloader v1.3.0 main window](img/main-window.png)
 
 NoxLab Downloader is a Windows app and command prompt tool for downloading
 video or audio from links supported by `yt-dlp`, including YouTube, Instagram,
@@ -158,17 +164,29 @@ browser-request component (`curl-cffi`).
 
 ## If A Download Fails
 
-1. Click **Troubleshoot > Update yt-dlp**, wait for completion, then retry.
-2. For YouTube, click **Install Node.js LTS**, complete the installer, and retry.
-3. If it still fails with **Access denied** or another file-permission error,
-   close the app, right-click the **NoxLab Downloader** shortcut and choose
-   **Run as administrator** (on Windows 11, look under **Show more options**).
-   Alternatively, move the project into a folder you own and run setup again.
+Open **View output** for the actual error. **Copy last error** copies one error line; you can also select text and press Ctrl+C. Never share cookie values, session IDs, private links, or proxy passwords. **Retry** repeats the original request. After changing the browser, folder, format, or proxy, paste the link again and click **Download**.
 
-Administrator mode helps with Windows permissions; it does not fix unavailable
-videos, website restrictions, or missing login cookies. Read the actual error
-in the app output. For login-only videos, use the Cookies selector. Try a lower
-resolution or another format if the requested format is unavailable.
+### Browser cookies and login-only links
+
+1. In the browser and profile selected under **Cookies**, sign in and confirm the exact post plays in a normal window. For Opera GX select **opera-gx**, not **opera**. Stay signed in.
+2. Save your work and fully exit that browser before retrying. Closing only the site's tab is not enough. If you selected Chrome, exit Chrome; if you selected Opera GX, exit Opera GX. The same reminder applies to Edge, Firefox, Brave, Opera and Vivaldi.
+3. If it still says **Could not copy ... cookie database**, press **Ctrl+Shift+Esc** to open Task Manager. Under **Processes**, check for that browser, including background processes. End only its remaining browser processes, then click **Retry**. A Chromium-based browser such as Opera GX can produce an error that says *Chrome*. See [yt-dlp issue #7271](https://github.com/yt-dlp/yt-dlp/issues/7271).
+4. **Cookies database not found** means the browser or profile location may be wrong. For Opera GX, compare the reported path with **Profile** in `opera:about`. **Failed to decrypt / DPAPI** is a different error: use your normal Windows account. An alternative is to sign in and confirm playback in Firefox, close Firefox, select **firefox**, and start a **new download**. Do not disable browser security or send anyone your cookies.
+
+The cookie reminder appears after any failed download that selected a browser. It does not mean cookies caused the failure. If cookie loading succeeds but the site rejects the request, check account access and the specific site error.
+
+### Other common problems
+
+| Symptom | What to try |
+| --- | --- |
+| YouTube extraction or JavaScript error | Open **Troubleshoot > Update yt-dlp**, then **Install Node.js LTS**. Complete the installer and retry once Node.js is detected. |
+| TikTok reports impersonation unavailable or an unexpected webpage response | **Update yt-dlp** also updates the supported browser-request component. Then check whether the link plays in a browser. |
+| Missing FFmpeg/ffprobe, audio conversion or merge fails | Run `setup.bat` from the extracted app folder to restore the toolset. A format change cannot restore audio the source does not offer. |
+| Video has no sound or Windows reports unsupported Opus | Select **video** (not **mute**) and **mp4** for the AAC-compatible option. Check that the original post actually plays sound. |
+| Requested format or resolution unavailable | Choose **best** or a lower resolution, or try **mkv** or **webm**, then start a new download. |
+| SoundCloud returns only a short preview, or the site says region restricted | Check whether the *full* track plays for your account. The app cannot turn a preview into a full track. Opera GX's built-in VPN applies to the browser, not the downloader. |
+| Proxy timed out, refused the connection, or closed without a response | Check the protocol, host and port against your provider's settings. Test with the proxy field empty to isolate the problem. See [Proxy Box](#proxy-box). |
+| Access denied while **saving a file** | Use **Change folder** to choose a writable location. Use administrator mode only for a known file-permission issue; it does not fix browser locks, missing media or site restrictions. |
 
 ## Direct Commands
 
@@ -201,6 +219,8 @@ Opera GX cookies can be used with:
 ```bat
 noxdl.bat "https://soundcloud.com/example/track" --cookies-browser opera-gx
 ```
+
+For Instagram, first check the reel plays in the same signed-in GX profile. If yt-dlp cannot copy the cookie database, fully quit GX and retry. If Windows cookie decryption fails, try signing in with Firefox and starting a **new download** with Cookies set to `firefox`; **Retry** keeps the old settings. In **View output**, choose **Copy last error**, or select specific text and press Ctrl+C. Never share cookies or session IDs.
 
 Opera GX VPN only affects traffic inside Opera GX. It does not automatically
 route Python, yt-dlp, or FFmpeg through the browser VPN. If a song/video is

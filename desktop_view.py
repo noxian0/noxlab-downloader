@@ -16,12 +16,29 @@ BRAND = r"""
 | .  | () |>  <| |__| /\ | _ \
 |_|\_|\__/|_/\_|____|_||_|___/
 """.strip("\n")
-DOWNLOADER = r"""
- __   __  _   _ _  _ _     __   __  __  ___ ___
-|  \ /  \| | | | \| | |   /  \ /  \|  \| __| _ \
-| | | () | |_| | .  | |__| () | /\ | | | _||   /
-|__/ \__/ \_/\_/|_|\_|____|\__/|_||_|__/|___|_|_\
-""".strip("\n")
+
+# One ASCII stencil per letter. Solid cells stay crisp at small title sizes.
+_GLYPHS = {
+    "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
+    "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "W": ("#...#", "#...#", "#...#", "#...#", "#.#.#", "#.#.#", ".#.#."),
+    "N": ("#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"),
+    "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
+    "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+    "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
+}
+
+
+def downloader_wordmark(parent):
+    rows = ["..".join(parts) for parts in zip(*(_GLYPHS[c] for c in "DOWNLOADER"))]
+    tile = tk.PhotoImage(master=parent, width=len(rows[0]), height=len(rows))
+    tile.put(" ".join("{" + " ".join(WHITE if c == "#" else HEADER for c in row) + "}" for row in rows))
+    cell = max(2, round(parent.winfo_fpixels("2.25p")))
+    image = tile.zoom(cell, cell)
+    mark = tk.Label(parent, image=image, bg=HEADER, bd=0, padx=0, pady=0)
+    mark.image = image
+    return mark
 
 
 def label(
@@ -144,6 +161,7 @@ class DesktopView:
         self.flash_timer = None
         self.filename = tk.StringVar(value="Waiting for a link")
         self.stage = tk.StringVar(value="Idle")
+        self.playlist_status = tk.StringVar()
         self.percent = tk.StringVar(value="\u2014")
         self.metrics = [tk.StringVar(value="\u2014") for _ in range(3)]
         self.transfer_paths = []
@@ -156,7 +174,7 @@ class DesktopView:
             side="left"
         )
         tk.Frame(head, bg=LINE, width=1, height=27).pack(side="left", padx=16)
-        label(head, DOWNLOADER, font="Consolas", bold=True, size=7, color=WHITE).pack(side="left")
+        downloader_wordmark(head).pack(side="left")
         self.help_button = button(head, "Troubleshoot", self.open_troubleshoot, "Header.TButton")
         self.help_button.pack(side="right")
         rule(self)
@@ -180,6 +198,7 @@ class DesktopView:
             source, "\u2193   Download", self.start_download, "Primary.TButton"
         )
         self.download_button.pack(side="right", padx=(10, 0), fill="y")
+        button(source, "Clear", self.clear_downloads, "Quiet.TButton").pack(side="right")
         field = tk.Frame(
             source,
             bg=INPUT,
@@ -247,6 +266,7 @@ class DesktopView:
         label(section, "Current download", bold=True, color=WHITE, size=14).pack(
             side="left"
         )
+        self.queue_button = button(section, "", self.next_queued, "Quiet.TButton")
         button(
             section, "View output", lambda: self.show_dialog("Output"), "Quiet.TButton"
         ).pack(side="right")
@@ -262,6 +282,7 @@ class DesktopView:
         panel.pack(fill="both", expand=True)
         self.state_label = label(panel, var=self.stage, color=MINT, size=10, bold=True)
         self.state_label.grid(row=0, column=0, sticky="w")
+        label(panel, var=self.playlist_status, color=SOFT, size=10).grid(row=0, column=0, sticky="e")
         panel.columnconfigure(0, weight=1)
         panel.rowconfigure(1, weight=1)
         identity = row(panel)
@@ -419,10 +440,19 @@ class DesktopView:
         button(tools, "View output", lambda: self.show_dialog("Output")).pack(
             anchor="w", pady=(8, 0)
         )
+        button(tools, "Still not working? Check README", self.open_troubleshooting_guide).pack(
+            anchor="w", pady=(8, 0)
+        )
         self._refresh_node_status()
         out = self._dialog("Output")
         self.dialogs["Output"].geometry("640x350")
-        button(out, "Clear output", self.clear_output).pack(anchor="e", pady=(0, 6))
+        actions = row(out)
+        actions.pack(fill="x", pady=(0, 6))
+        self.last_error = ""
+        self.copy_error_button = button(actions, "Copy last error", self.copy_error)
+        self.copy_error_button.configure(state="disabled")
+        self.copy_error_button.pack(side="left")
+        button(actions, "Clear output", self.clear_output).pack(side="right")
         self.output = tk.Text(
             out,
             bg=INPUT,
@@ -438,8 +468,24 @@ class DesktopView:
         scrollbar.pack(side="right", fill="y")
         self.output.configure(yscrollcommand=scrollbar.set)
         self.output.pack(fill="both", expand=True)
+        self.output.bind("<Control-c>", self.copy_selection)
+        menu = tk.Menu(self.output, tearoff=False)
+        menu.add_command(label="Copy selection", command=self.copy_selection)
+        self.output.bind("<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
         for tag, color in (("ok", MINT), ("error", CORAL), ("muted", MUTED)):
             self.output.tag_configure(tag, foreground=color)
+
+    def copy_error(self):
+        if self.last_error:
+            self.clipboard_clear()
+            self.clipboard_append(self.last_error)
+
+    def copy_selection(self, event=None):
+        if self.output.tag_ranges("sel"):
+            selected = self.output.get("sel.first", "sel.last")
+            self.clipboard_clear()
+            self.clipboard_append(selected)
+        return "break"
 
     def paste_source(self):
         try:

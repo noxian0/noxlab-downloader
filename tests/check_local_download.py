@@ -1,6 +1,5 @@
-"""Local Windows transfer check. Pillow is only needed to capture images."""
+"""Exercise the Windows GUI and verify a real transfer using temporary local media."""
 
-import ctypes
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -14,8 +13,6 @@ import threading
 import time
 from urllib.parse import quote
 from unittest.mock import patch
-
-from PIL import ImageGrab
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -43,34 +40,8 @@ class MediaHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def capture(app, name):
-    app.update_idletasks()
-    hwnd = ctypes.windll.user32.GetParent(app.winfo_id())
-    from ctypes.wintypes import RECT, POINT
-
-    rect = RECT()
-    ctypes.windll.dwmapi.DwmFlush()
-    assert (
-        ctypes.windll.dwmapi.DwmGetWindowAttribute(
-            hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect)
-        )
-        == 0
-    )
-    for x in (rect.left + 16, rect.right - 16):
-        for y in (rect.top + 16, rect.bottom - 16):
-            visible = ctypes.windll.user32.WindowFromPoint(POINT(x, y))
-            assert ctypes.windll.user32.GetAncestor(visible, 2) == hwnd, (
-                "Preview is obscured"
-            )
-    shot = ImageGrab.grab(
-        bbox=(rect.left, rect.top, rect.right, rect.bottom), all_screens=True
-    )
-    shot.save(ROOT / "design" / (name + ".png"))
-
-
 def exercise(app, url, work):
     yield lambda: app.winfo_viewable()
-    capture(app, "idle")
     app.url_var.set(url)
     app.download_button.invoke()
     yield lambda: not app.busy
@@ -87,14 +58,12 @@ def exercise(app, url, work):
     yield lambda: not app.busy or 28 < app.bar["value"] < 95
     assert app.busy, "Retry finished before reporting progress."
     assert app.metrics[0].get() != "\u2014" and "Studio" in app.filename.get()
-    capture(app, "downloading")
     app.geometry("595x460")
     yield lambda: app.winfo_width() == 595 and app.bar.winfo_width() < 560
     assert (
         app.bar.winfo_rooty() + app.bar.winfo_height()
         <= app.winfo_rooty() + app.winfo_height()
     )
-    capture(app, "compact")
     yield lambda: not app.busy
     app.update_idletasks()
     assert app.stage.get() == "Completed" and app.folder_button.winfo_viewable()
@@ -123,7 +92,7 @@ def exercise(app, url, work):
 
 def main():
     gui = runpy.run_path(str(ROOT / "NOXLAB_DOWNLOADER.pyw"))
-    with tempfile.TemporaryDirectory(prefix="noxlab-preview-") as directory:
+    with tempfile.TemporaryDirectory(prefix="noxlab-test-") as directory:
         work = Path(directory)
         source = work / "Studio Test Reel.mp4"
         subprocess.run(
@@ -159,7 +128,6 @@ def main():
             gui["set_windows_app_user_model_id"]()
             app = gui["DownloaderApp"]()
             app.download_dir = (work / "downloads").resolve()
-            app.attributes("-topmost", True)
             task = exercise(
                 app, f"http://127.0.0.1:{server.server_port}/{quote(source.name)}", work
             )

@@ -1,8 +1,8 @@
-"""Render the preview's original geometric icon and Windows icon sizes."""
+"""Render the desktop app's PNG and multi-size Windows icon."""
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 assets = ROOT / "assets"
@@ -58,11 +58,3 @@ icon.save(
     assets / "downloader.ico",
     sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)],
 )
-sheet = Image.new("RGB", (600, 332), "#222328")
-labels = ImageDraw.Draw(sheet)
-font = ImageFont.truetype("segoeui.ttf", 16)
-for x, side, label in [(62, 16, "16 px"), (173, 32, "32 px"), (416, 256, "256 px")]:
-    frame = icon.resize((side, side), resample)
-    sheet.paste(frame, (x - side // 2, 146 - side // 2), frame)
-    labels.text((x, 295), label, font=font, fill="#e9e8e6", anchor="mm")
-sheet.save(ROOT / "design" / "icon-sizes.png")

@@ -78,6 +78,79 @@ class RuntimeInstallTests(unittest.TestCase):
             self.skipTest("Node.js is not installed on this machine")
         self.assertTrue(Path(runtime.split(":", 1)[1]).is_file())
 
+    def test_clear_waiting_links_does_not_touch_active_transfer(self):
+        app = self.app
+        with patch("threading.Thread"), patch.object(downloader, "full_ffmpeg_available", return_value=True):
+            for link in ("one", "two", "three"):
+                app.url_var.set(link)
+                app.start_download()
+            self.assertEqual([item.url for item in app.pending], ["two", "three"])
+            app.url_var.set("unfinished input")
+            app.clear_downloads()
+            self.assertFalse(app.pending)
+            self.assertEqual(app.url_var.get(), "")
+            self.assertEqual(app.last_request.url, "one")
+            self.assertTrue(app.transferring)
+            self.assertFalse(app.cancelled)
+
+    def test_playlist_counts_saved_items_not_indices_or_streams(self):
+        app = self.app
+        app._transfer_line('NOXLAB_ITEM {"playlist_index": 2}')
+        self.assertEqual(app.playlist_status.get(), "Playlist: 0 of ? saved")
+        item = '{"playlist_index": 2, "n_entries": 5}'
+        for prefix in ("NOXLAB_ITEM", "NOXLAB_ITEM_SAVED", "NOXLAB_ITEM_SAVED"):
+            app._transfer_line(f"{prefix} {item}")
+        self.assertEqual(app.playlist_status.get(), "Playlist: 1 of 5 saved")
+        app.clear_downloads()
+        self.assertEqual(app.playlist_status.get(), "")
+
+    def test_copy_error_copies_engine_message_not_followup_hint(self):
+        app = self.app
+        message = "ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271"
+        app.cookies_var.set("opera-gx")
+        app.last_request = app.current_args()
+        app._transfer_line(message)
+        self.assertIn("Exit Opera GX", app.output.get("1.0", "end"))
+        with patch.object(app, "clipboard_clear"), patch.object(app, "clipboard_append") as put:
+            app.copy_error_button.invoke()
+            put.assert_called_once_with(message)
+        app.clear_output()
+        self.assertTrue(app.copy_error_button.instate(["disabled"]))
+
+    def test_failed_transfer_reminds_only_for_its_selected_browser(self):
+        app = self.app
+        args = app.current_args()
+        app.cookies_var.set("none")  # The form can change after queuing the request.
+        with patch.object(downloader, "build_download_command", return_value=["yt-dlp", "url"]), \
+             patch.object(app, "_run_process") as run, patch("tkinter.messagebox.showwarning") as popup:
+            for browser in downloader.COOKIE_BROWSERS:
+                with self.subTest(browser=browser):
+                    popup.reset_mock()
+                    args.cookies_browser = browser
+                    run.return_value = 1
+                    app._run_download(args)
+                    app.update()
+                    if browser == "none":
+                        popup.assert_not_called()
+                    else:
+                        popup.assert_called_once()
+                        self.assertIn(browser.replace("-", " "), popup.call_args.args[1].lower())
+                        self.assertIn("Task Manager", popup.call_args.args[1])
+            popup.reset_mock()
+            args.cookies_browser = "chrome"
+            for code, app.cancelled in [(0, False), (1, True)]:
+                run.return_value = code
+                app._run_download(args)
+                app.update()
+            popup.assert_not_called()
+
+    def test_troubleshoot_guide_targets_existing_readme_section(self):
+        with patch("webbrowser.open", return_value=True) as browser:
+            self.app.open_troubleshooting_guide()
+            browser.assert_called_once_with(
+                "https://github.com/noxian0/noxlab-downloader/blob/main/README.md#if-a-download-fails"
+            )
+
     def test_controls_fit_minimum_and_default_window_sizes(self):
         self.app.deiconify()
         self.app.transfer_actions(self.app.stop_button)
